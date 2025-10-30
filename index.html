@@ -102,7 +102,7 @@ const TIERS = [
   {name:"Legendary", color:"#fef3c7", text:"#78350f", weight:5,  min:15, max:22, quips:["B R A A A A P 🥇","windows rattled","someone called maintenance"]},
   {name:"Mythic",    color:"#dcfce7", text:"#065f46", weight:2,  min:20, max:35, quips:["dear lord, evacuate","pants at critical integrity","BRAAP nirvana"]}
 ];
-const BASE_QUIPS = ["dang that was wet…","that one sounded dangerous","chronically online fart","silently violent","audibly questionable","textured, somehow"];
+const BASE_QUIPS = ["dang that was wet…","that one sounded dangerous","sounds like my size...","silently violent","audibly questionable","textured, somehow"];
 
 function weightedPick(items){ const tot=items.reduce((s,t)=>s+t.weight,0); let r=Math.random()*tot; for(const t of items){ if((r-=t.weight)<=0) return t; } return items[0]; }
 function randInt(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
