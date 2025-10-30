@@ -1,0 +1,240 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Fart Survival DX — Online Leaderboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  body{background:#fafafa}
+  .card{border-radius:1rem;box-shadow:0 10px 30px rgba(0,0,0,.08);background:#fff}
+  .badge{display:inline-block;padding:.15rem .5rem;border-radius:.5rem;font-size:.75rem;font-weight:700}
+</style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 text-slate-800">
+
+<div class="card max-w-3xl w-full p-6">
+  <h1 class="text-3xl font-extrabold text-center">💨 Fart Survival DX</h1>
+  <p class="text-center text-slate-500">Click to fart. Stack rarities. Avoid 💩. Submit to the global board.</p>
+
+  <!-- Controls -->
+  <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div class="flex items-center gap-2">
+      <button id="btn" class="flex-1 bg-indigo-600 text-white rounded-xl py-3 text-xl font-bold hover:bg-indigo-700">💨 FART</button>
+      <button id="restart" class="border rounded-xl px-3 py-2 text-sm text-slate-700 hidden">Restart</button>
+    </div>
+    <div class="flex items-center gap-3 justify-between">
+      <label class="flex items-center gap-2 text-sm">
+        <input id="soundToggle" type="checkbox" class="w-4 h-4" checked> Sound on
+      </label>
+      <label class="flex items-center gap-2 text-sm">
+        Name:
+        <input id="playerName" class="border rounded-lg px-2 py-1 w-44" placeholder="Player"/>
+      </label>
+      <button id="resetLB" class="text-xs underline text-slate-500">Reset local</button>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-3">
+    <div class="p-4 rounded-xl bg-slate-50"><div class="text-sm text-slate-500">Farts this run</div><div id="count" class="text-3xl font-extrabold">0</div></div>
+    <div class="p-4 rounded-xl bg-slate-50"><div class="text-sm text-slate-500">Best streak (local)</div><div id="best" class="text-3xl font-extrabold">0</div></div>
+    <div class="p-4 rounded-xl bg-slate-50"><div class="text-sm text-slate-500">Biggest BRAAAP (local)</div><div id="big" class="text-3xl font-extrabold">0</div></div>
+  </div>
+
+  <!-- Last Fart Panel -->
+  <div class="mt-6 p-4 rounded-xl border">
+    <div class="flex items-center justify-between">
+      <div class="text-sm text-slate-500">Last fart</div>
+      <div id="tierBadge" class="badge bg-slate-200 text-slate-800">—</div>
+    </div>
+    <div id="msg" class="mt-2 text-xl font-semibold min-h-[2.25rem]">Press FART to begin…</div>
+    <div id="braapScore" class="text-sm text-slate-500">Score: —</div>
+  </div>
+
+  <!-- Game Over -->
+  <div id="gameover" class="mt-6 p-4 rounded-xl bg-rose-50 border border-rose-200 hidden">
+    <div class="text-rose-700 font-bold text-lg">💩 YOU SHAT YOUR PANTS!</div>
+    <div class="text-rose-700/90">Submit your streak to the global leaderboard:</div>
+    <div class="mt-3 flex items-center gap-2">
+      <input id="submitName" class="border rounded-lg px-3 py-2" placeholder="Your name"/>
+      <button id="submitScore" class="bg-rose-600 text-white rounded-lg px-3 py-2 hover:bg-rose-700">Submit score</button>
+      <div id="submitMsg" class="text-sm text-slate-500"></div>
+    </div>
+  </div>
+
+  <!-- Leaderboard -->
+  <div class="mt-8">
+    <div class="flex items-center justify-between">
+      <h2 class="text-xl font-bold">🏆 Global Leaderboard (Top 10)</h2>
+      <div class="text-xs text-slate-500">Streak ↓, then BRAAAP ↓</div>
+    </div>
+    <div class="overflow-x-auto mt-2">
+      <table class="min-w-full text-sm">
+        <thead>
+          <tr class="text-left text-slate-500 border-b">
+            <th class="py-2 pr-4">#</th>
+            <th class="py-2 pr-4">Name</th>
+            <th class="py-2 pr-4">Streak</th>
+            <th class="py-2 pr-4">Biggest BRAAAP</th>
+            <th class="py-2 pr-4">When</th>
+          </tr>
+        </thead>
+        <tbody id="lbBody"><tr><td colspan="5" class="py-3">Loading…</td></tr></tbody>
+      </table>
+    </div>
+    <div id="lbError" class="text-xs text-rose-600 mt-2 hidden"></div>
+  </div>
+</div>
+
+<script>
+/* ====== CONFIG: paste your Supabase creds here ====== */
+const SUPABASE_URL = "https://awpjkuwrgsrpqlfjhjfe.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3cGprdXdyZ3NycHFsZmpoamZlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE3OTIwMzYsImV4cCI6MjA3NzM2ODAzNn0.tKQkp1Glj_iMJVtlpYDGZVGpn9D4fE1c2S9ITMJf0nM";
+/* ==================================================== */
+
+const TIERS = [
+  {name:"Common",    color:"#e5e7eb", text:"#111827", weight:45, min:1,  max:5,  quips:["a polite little toot 🫢","mid but confident","that one squeaked by","just a whisper"]},
+  {name:"Uncommon",  color:"#dbeafe", text:"#1e3a8a", weight:25, min:4,  max:9,  quips:["hehe that was a stinky one!","respectable rumble","chair adjusted itself"]},
+  {name:"Rare",      color:"#ede9fe", text:"#4c1d95", weight:15, min:7,  max:12, quips:["neighbors heard that one","that fart had emotional depth","subwoofer moment"]},
+  {name:"Epic",      color:"#fee2e2", text:"#7f1d1d", weight:8,  min:10, max:16, quips:["your chair vibrated","registered on seismographs","structural damage suspected"]},
+  {name:"Legendary", color:"#fef3c7", text:"#78350f", weight:5,  min:15, max:22, quips:["B R A A A A P 🥇","windows rattled","someone called maintenance"]},
+  {name:"Mythic",    color:"#dcfce7", text:"#065f46", weight:2,  min:20, max:35, quips:["dear lord, evacuate","pants at critical integrity","BRAAP nirvana"]}
+];
+const BASE_QUIPS = ["dang that was wet…","that one sounded dangerous","chronically online fart","silently violent","audibly questionable","textured, somehow"];
+
+function weightedPick(items){ const tot=items.reduce((s,t)=>s+t.weight,0); let r=Math.random()*tot; for(const t of items){ if((r-=t.weight)<=0) return t; } return items[0]; }
+function randInt(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+
+let count=0, best=Number(localStorage.getItem("best_streak")||0), biggest=Number(localStorage.getItem("biggest_braap")||0), runMaxBraap=0;
+let soundOn=true, audioCtx=null, supabase=null;
+
+const $count=document.getElementById("count"), $best=document.getElementById("best"), $big=document.getElementById("big");
+const $msg=document.getElementById("msg"), $btn=document.getElementById("btn"), $restart=document.getElementById("restart");
+const $tierBadge=document.getElementById("tierBadge"), $braapScore=document.getElementById("braapScore");
+const $gameover=document.getElementById("gameover"), $submitName=document.getElementById("submitName"), $submitScore=document.getElementById("submitScore"), $submitMsg=document.getElementById("submitMsg");
+const $playerName=document.getElementById("playerName"), $soundToggle=document.getElementById("soundToggle"), $resetLB=document.getElementById("resetLB");
+const $lbBody=document.getElementById("lbBody"), $lbError=document.getElementById("lbError");
+
+$best.textContent=best; $big.textContent=biggest; $playerName.value=localStorage.getItem("player_name")||"";
+
+/* --- Audio (procedural) --- */
+function ensureAudio(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }
+function playFart(tier){
+  if(!soundOn) return; ensureAudio();
+  const ctx=audioCtx, dur=0.2+Math.random()*0.9, start=40+Math.random()*60, end=start*(0.4+Math.random()*0.6), wet=(tier.name==="Legendary"||tier.name==="Mythic")?0.7:Math.random()*0.6;
+  const N=Math.floor(ctx.sampleRate*dur), buf=ctx.createBuffer(1,N,ctx.sampleRate), data=buf.getChannelData(0);
+  let phase=0, freq=start, step=(end-start)/N;
+  for(let i=0;i<N;i++){ const white=Math.random()*2-1; phase+=(freq/ctx.sampleRate)*2*Math.PI; const flutter=Math.sin(phase)*0.4; data[i]=(data[i-1]||0)*0.97 + white*0.03 + flutter*0.15; freq+=step; }
+  const src=ctx.createBufferSource(); src.buffer=buf;
+  const lp=ctx.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=500+wet*1200;
+  const bp=ctx.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=120+wet*200; bp.Q.value=3;
+  const g=ctx.createGain(); const now=ctx.currentTime; g.gain.setValueAtTime(0.0001,now); g.gain.exponentialRampToValueAtTime(0.9,now+0.03); g.gain.exponentialRampToValueAtTime(0.0001,now+dur);
+  src.connect(bp).connect(lp).connect(g).connect(ctx.destination); src.start(); src.stop(now+dur);
+}
+
+/* --- Game Loop --- */
+function fart(){
+  const danger=Math.min(0.05+count*0.02,0.7);
+  const tier=weightedPick(TIERS); const score=randInt(tier.min,tier.max);
+  $tierBadge.textContent=tier.name; $tierBadge.style.background=tier.color; $tierBadge.style.color=tier.text;
+  $braapScore.textContent="Score: "+score; playFart(tier);
+  const quip=(Math.random()<0.7? tier.quips[Math.floor(Math.random()*tier.quips.length)] : BASE_QUIPS[Math.floor(Math.random()*BASE_QUIPS.length)]);
+  $msg.textContent=quip;
+
+  if(Math.random()<danger){ poop(); return; }
+  count++; $count.textContent=count;
+  if(score>runMaxBraap) runMaxBraap=score;
+  if(score>biggest){ biggest=score; localStorage.setItem("biggest_braap",biggest); $big.textContent=biggest; }
+}
+function poop(){
+  $msg.textContent="💩 YOU SHAT YOUR PANTS!";
+  $btn.disabled=true; $btn.classList.add("opacity-50","cursor-not-allowed");
+  $restart.classList.remove("hidden"); $gameover.classList.remove("hidden");
+  if(count>best){ best=count; localStorage.setItem("best_streak",best); }
+  $best.textContent=best; $submitName.value=$playerName.value||localStorage.getItem("player_name")||"";
+}
+function reset(){
+  count=0; runMaxBraap=0; $count.textContent=0; $msg.textContent="Game reset. Try not to perish.";
+  $btn.disabled=false; $btn.classList.remove("opacity-50","cursor-not-allowed"); $restart.classList.add("hidden"); $gameover.classList.add("hidden");
+  $tierBadge.textContent="—"; $tierBadge.style.background="#e5e7eb"; $tierBadge.style.color="#111827"; $braapScore.textContent="Score: —";
+}
+
+/* --- Leaderboard (Supabase + fallback) --- */
+const LB_LOCAL="fart_lb_v1";
+function readLocal(){ try{return JSON.parse(localStorage.getItem(LB_LOCAL)||"[]");}catch{return[];} }
+function writeLocal(arr){ localStorage.setItem(LB_LOCAL, JSON.stringify(arr.slice(0,50))); }
+function addLocal(name, streak, maxBraap){
+  const lb=readLocal(); lb.push({name,streak,maxBraap,ts:Date.now()});
+  lb.sort((a,b)=> b.streak-a.streak || b.maxBraap-a.maxBraap || a.ts-b.ts); writeLocal(lb);
+}
+function renderLocal(){
+  const lb=readLocal().slice(0,10);
+  if(lb.length===0){ $lbBody.innerHTML='<tr><td colspan="5" class="py-3 text-slate-500">No scores yet. Touch grass. Or fart.</td></tr>'; return; }
+  $lbBody.innerHTML=lb.map((e,i)=>`<tr class="border-b"><td class="py-2 pr-4">${i+1}</td><td class="py-2 pr-4">${escapeHtml(e.name)}</td><td class="py-2 pr-4 font-semibold">${e.streak}</td><td class="py-2 pr-4">${e.maxBraap}</td><td class="py-2 pr-4 text-slate-500">${new Date(e.ts).toLocaleString()}</td></tr>`).join("");
+}
+function escapeHtml(s){return (s||"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));}
+
+async function supaInit(){
+  if(!window.supabase || !SUPABASE_URL.startsWith("https")) return null;
+  return window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false }});
+}
+async function loadGlobalLB(){
+  if(!supabase){ renderLocal(); return; }
+  const { data, error } = await supabase
+    .from("scores")
+    .select("*")
+    .order("streak", { ascending:false })
+    .order("max_braap", { ascending:false })
+    .order("created_at", { ascending:true })
+    .limit(10);
+  if(error){ $lbError.textContent="Could not load global leaderboard."; $lbError.classList.remove("hidden"); renderLocal(); return; }
+  $lbError.classList.add("hidden");
+  if(!data || data.length===0){ $lbBody.innerHTML='<tr><td colspan="5" class="py-3 text-slate-500">No global scores yet.</td></tr>'; return; }
+  $lbBody.innerHTML = data.map((e,i)=>`<tr class="border-b">
+    <td class="py-2 pr-4">${i+1}</td>
+    <td class="py-2 pr-4">${escapeHtml(e.name)}</td>
+    <td class="py-2 pr-4 font-semibold">${e.streak}</td>
+    <td class="py-2 pr-4">${e.max_braap}</td>
+    <td class="py-2 pr-4 text-slate-500">${new Date(e.created_at).toLocaleString()}</td>
+  </tr>`).join("");
+}
+async function submitGlobal(name, streak, maxBraap){
+  if(!supabase) return {ok:false, error:"No backend configured"};
+  return await supabase.from("scores").insert([{ name, streak, max_braap: maxBraap }]).select().single();
+}
+
+/* --- Events --- */
+document.getElementById("submitScore").addEventListener("click", async ()=>{
+  const nm = (document.getElementById("submitName").value||"").trim() || "Anonymous";
+  localStorage.setItem("player_name", nm); $playerName.value = nm;
+
+  // Always keep a local record too
+  addLocal(nm, count, runMaxBraap);
+
+  // Try to submit to Supabase
+  $submitMsg.textContent="Submitting…";
+  const res = await submitGlobal(nm, count, runMaxBraap);
+  if(res.ok===false || res.error){ $submitMsg.textContent="Saved locally (global failed)."; renderLocal(); return; }
+  $submitMsg.textContent="Submitted to global! 🎉";
+  loadGlobalLB();
+  setTimeout(()=> $submitMsg.textContent="", 1200);
+});
+
+document.getElementById("btn").addEventListener("click", fart);
+document.getElementById("restart").addEventListener("click", reset);
+document.getElementById("playerName").addEventListener("change",()=> localStorage.setItem("player_name", document.getElementById("playerName").value||""));
+document.getElementById("soundToggle").addEventListener("change", e=>{ soundOn=e.target.checked; if(soundOn) ensureAudio(); });
+document.getElementById("resetLB").addEventListener("click", ()=>{ if(confirm("Reset local leaderboard (this browser only)?")){ localStorage.removeItem(LB_LOCAL); renderLocal(); }});
+
+/* --- Boot --- */
+(async ()=>{
+  supabase = await supaInit();
+  renderLocal();
+  loadGlobalLB(); // will fallback to local if backend not set
+})();
+</script>
+
+</body>
+</html>
